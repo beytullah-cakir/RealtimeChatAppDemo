@@ -1,0 +1,276 @@
+@{
+    ViewData["Title"] = "Anlık Chat";
+}
+
+<style>
+    body {
+        background-color: #f4f7f6;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    /* Ana Konteynır */
+    .chat-wrapper {
+        max-width: 1000px;
+        margin: 30px auto;
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        display: flex;
+        height: 80vh;
+        overflow: hidden;
+    }
+
+    /* Sol Panel: Online Listesi */
+    .user-list-panel {
+        width: 250px;
+        border-right: 1px solid #eee;
+        padding: 20px;
+        background: #fafafa;
+        display: flex;
+        flex-direction: column;
+    }
+
+        .user-list-panel h5 {
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+        }
+
+    #userList {
+        list-style: none;
+        padding: 0;
+        overflow-y: auto;
+    }
+
+        #userList li {
+            padding: 8px 0;
+            border-bottom: 1px solid #f0f0f0;
+            color: #444;
+            font-size: 0.95rem;
+        }
+
+    /* Sağ Panel: Mesaj Alanı */
+    .main-panel {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        padding: 20px;
+        position: relative;
+    }
+
+    /* Üst Ayarlar Alanı */
+    .settings-bar {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding-bottom: 15px;
+        border-bottom: 1px solid #eee;
+        margin-bottom: 15px;
+    }
+
+    /* Mesaj Listesi */
+    #messagesList {
+        flex: 1;
+        overflow-y: auto;
+        list-style: none;
+        padding: 10px;
+        background: #fff;
+        border-radius: 8px;
+    }
+
+        #messagesList li {
+            margin-bottom: 12px;
+            padding: 10px 15px;
+            border-radius: 15px;
+            background: #f1f0f0;
+            width: fit-content;
+            max-width: 75%;
+            line-height: 1.4;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+            #messagesList li.system-msg {
+                background: #fff3cd;
+                color: #856404;
+                font-size: 0.85rem;
+                width: 100%;
+                max-width: 100%;
+                text-align: center;
+                border-radius: 5px;
+            }
+
+    /* Alt Yazma Alanı */
+    .message-input-area {
+        padding-top: 15px;
+        border-top: 1px solid #eee;
+    }
+
+    .input-row {
+        display: flex;
+        gap: 10px;
+    }
+
+    /* Genel Elementler */
+    input, select {
+        padding: 10px;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        font-size: 0.9rem;
+    }
+
+    button {
+        padding: 10px 20px;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: 600;
+        transition: all 0.2s;
+    }
+
+    #joinButton {
+        background-color: #007bff;
+        color: white;
+    }
+
+        #joinButton:hover {
+            background-color: #0056b3;
+        }
+
+    #sendButton {
+        background-color: #28a745;
+        color: white;
+    }
+
+        #sendButton:hover {
+            background-color: #218838;
+        }
+
+    #roomFeedback {
+        font-size: 0.85rem;
+        font-weight: bold;
+        color: #28a745;
+        margin-top: 5px;
+        min-height: 20px;
+    }
+
+    #typingStatus {
+        font-size: 0.8rem;
+        color: #888;
+        font-style: italic;
+        min-height: 18px;
+        margin-bottom: 5px;
+    }
+</style>
+
+<div class="chat-wrapper">
+    <!-- Sol: Kullanıcı Listesi -->
+    <div class="user-list-panel">
+        <h5>🟢 Online Kişiler</h5>
+        <ul id="userList"></ul>
+    </div>
+
+    <!-- Sağ: Chat Paneli -->
+    <div class="main-panel">
+        <div class="settings-bar">
+            <input type="text" id="userInput" placeholder="Adınız" style="width: 150px;">
+            <select id="roomSelect">
+                <option value="Genel">Genel Odası</option>
+                <option value="Yazılım">Yazılım Odası</option>
+                <option value="Oyun">Oyun Odası</option>
+            </select>
+            <button id="joinButton">Odaya Katıl</button>
+            <div id="roomFeedback"></div>
+        </div>
+
+        <ul id="messagesList"></ul>
+
+        <div class="message-input-area">
+            <div id="typingStatus"></div>
+            <div class="input-row">
+                <input type="text" id="messageInput" placeholder="Mesajınızı buraya yazın..." style="flex: 1;">
+                <button id="sendButton">Gönder</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="~/lib/microsoft/signalr/dist/browser/signalr.js"></script>
+
+<script>
+    var connection = new signalR.HubConnectionBuilder().withUrl("/chatHub").build();
+
+    // 1. Mesaj Alma (Geçmiş mesajlar da buradan gelir)
+    connection.on("ReceiveMessage", (user, message) => {
+    var li = document.createElement("li");
+    if (user === "Sistem") {
+    li.className = "system-msg";
+    li.textContent = message;
+    } else {
+    li.innerHTML = `<strong>${user}:</strong> ${message}`;
+    }
+    document.getElementById("messagesList").appendChild(li);
+
+    // Otomatik kaydır
+    var msgDiv = document.getElementById("messagesList");
+    msgDiv.scrollTop = msgDiv.scrollHeight;
+    });
+
+    // 2. Online Listesi Güncelleme
+    connection.on("UpdateUserList", (users) => {
+    var list = document.getElementById("userList");
+    list.innerHTML = "";
+    users.forEach(user => {
+    var li = document.createElement("li");
+    li.textContent = "👤 " + user;
+    list.appendChild(li);
+    });
+    });
+
+    // 3. Yazıyor Bilgisi
+    connection.on("UserTyping", (user) => {
+    var status = document.getElementById("typingStatus");
+    status.innerText = user + " yazıyor...";
+    setTimeout(() => { status.innerText = ""; }, 2500);
+    });
+
+    // Bağlantıyı başlat
+    connection.start().catch(err => console.error(err));
+
+    // --- DÜZELTİLEN BÖLÜM: Odaya Katılma ---
+    document.getElementById("joinButton").onclick = () => {
+    var room = document.getElementById("roomSelect").value;
+    var user = document.getElementById("userInput").value;
+
+    if (user) {
+    // Önce ekranı temizle
+    document.getElementById("messagesList").innerHTML = "";
+
+    // Hub'daki JoinRoom'u çağır ve bittiğinde (geçmiş yüklendiğinde) feedback ver
+    connection.invoke("JoinRoom", room, user).then(() => {
+    document.getElementById("roomFeedback").innerText = `✓ ${room} odasına katıldınız.`;
+    }).catch(err => console.error("Hata:", err));
+    } else {
+    alert("Lütfen adınızı girin!");
+    }
+    };
+
+    // Mesaj Gönderme
+    document.getElementById("sendButton").onclick = () => {
+    var u = document.getElementById("userInput").value;
+    var m = document.getElementById("messageInput").value;
+    var room = document.getElementById("roomSelect").value;
+
+    if (m.trim() !== "") {
+    connection.invoke("SendMessageToGroup", m, room, u);
+    document.getElementById("messageInput").value = "";
+    }
+    };
+
+    // Yazıyor Tetikleyicisi
+    document.getElementById("messageInput").oninput = () => {
+    var u = document.getElementById("userInput").value;
+    if (u) {
+    connection.invoke("UserTyping", u);
+    }
+    };
+</script>
